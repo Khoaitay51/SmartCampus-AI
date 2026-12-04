@@ -102,6 +102,10 @@ class Settings(BaseSettings):
         default=True,
         description="Bật/tắt ràng buộc Consent-Integrity (payload_hash) và Physical-TOCTOU (expected_state_version)",
     )
+    SAFETY_TOCTOU_BINDING_SCOPE: str = Field(
+        default="coarse",
+        description="Phạm vi Physical-TOCTOU state binding: 'coarse' (toàn phòng) hoặc 'scoped' (theo phụ thuộc lệnh)",
+    )
 
     @field_validator("OLLAMA_BASE_URL")
     @classmethod

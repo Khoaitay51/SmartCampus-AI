@@ -159,6 +159,8 @@ async def _handle_client_message(
                         is_auto=False,
                         expected_mode=binding.get("expected_mode"),
                         expected_state_version=binding.get("expected_state_version"),
+                        expected_state_fields=binding.get("expected_state_fields"),
+                        expected_state_scope=binding.get("expected_state_scope"),
                     )
                     exec_status = exec_result.get("edge_status")
                     if exec_status in ("stale_approval", "blocked_by_edge_interlock"):

@@ -86,6 +86,8 @@ async def dispatch_tool_execution(
     is_auto: bool = False,
     expected_mode: str | None = None,
     expected_state_version: str | None = None,
+    expected_state_fields: dict[str, Any] | None = None,
+    expected_state_scope: list[str] | None = None,
 ) -> dict[str, Any]:
     """Gửi lệnh thực thi sang Edge Gateway API để điều khiển cơ cấu chấp hành vật lý thật."""
     cmd_pair = translate_recommendation_to_command(tool_name, tool_params)
@@ -147,6 +149,8 @@ async def dispatch_tool_execution(
             # Physical-TOCTOU binding: Edge sẽ từ chối (409) nếu phòng đã đổi trạng thái sau khi đề xuất.
             "expected_mode": expected_mode if toctou_active else None,
             "expected_state_version": expected_state_version if toctou_active else None,
+            "expected_state_fields": expected_state_fields if toctou_active else None,
+            "expected_state_scope": expected_state_scope if toctou_active else None,
         }
 
         try:

@@ -56,11 +56,17 @@ async def create_recommendation(
     Được gọi từ evaluate pipeline hoặc MQTT bridge khi AI agent suggest tool.
     Không cần auth (internal service call).
     """
-    from app.campus.binding import with_binding
+    from app.campus.binding import infer_state_scope, with_binding
     from app.campus.hitl import fetch_edge_state_snapshot
 
     tool_params = payload.get("tool_params", {})
     snapshot = await fetch_edge_state_snapshot(payload.get("room_id"))
+    state_scope = infer_state_scope(
+        payload["tool_name"],
+        tool_params,
+        reason=payload.get("reason"),
+        explicit_scope=payload.get("state_scope"),
+    )
     rec = AIRecommendation(
         event_id=payload.get("event_id"),
         room_id=payload.get("room_id"),
@@ -71,6 +77,8 @@ async def create_recommendation(
             tool_params,
             (snapshot or {}).get("mode"),
             (snapshot or {}).get("state_version"),
+            expected_state_fields=(snapshot or {}).get("state_fields"),
+            expected_state_scope=state_scope,
         ),
         reason=payload.get("reason"),
         confidence=payload.get("confidence"),
@@ -237,6 +245,8 @@ async def execute_recommendation(
             is_auto=False,
             expected_mode=(binding or {}).get("expected_mode"),
             expected_state_version=(binding or {}).get("expected_state_version"),
+            expected_state_fields=(binding or {}).get("expected_state_fields"),
+            expected_state_scope=(binding or {}).get("expected_state_scope"),
         )
 
         # Edge từ chối => không để rec ở trạng thái 'approved' gây hiểu nhầm là đã chạy.

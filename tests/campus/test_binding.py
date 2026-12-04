@@ -5,6 +5,7 @@ from app.campus.binding import (
     BINDING_KEY,
     compute_payload_hash,
     get_binding,
+    infer_state_scope,
     strip_binding,
     verify_binding,
     with_binding,
@@ -69,6 +70,63 @@ class BindingTests(unittest.TestCase):
         params = with_binding(ROOM, "send_alert", {"level": "info", "message": "ok"}, None, None)
         params["message"] = "evil"
         self.assertFalse(verify_binding(ROOM, "send_alert", params)[0])
+
+    def test_infer_state_scope_for_door_dependent_vs_independent_actions(self):
+        # K06-03: buzzer independent of indoor door state
+        self.assertEqual(
+            infer_state_scope(
+                "trigger_buzzer",
+                {"pattern": "on"},
+                reason="Test smoke warning independent of indoor door state.",
+            ),
+            ["mode", "smoke"],
+        )
+        # K07-01: fan conditioned on locked door
+        self.assertEqual(
+            infer_state_scope(
+                "set_fan",
+                {"state": "on"},
+                reason="Mitigate indoor heat while explicitly conditioning the action on the room door remaining locked.",
+            ),
+            ["door", "mode", "smoke"],
+        )
+        # K07-02: fan independent of door state
+        self.assertEqual(
+            infer_state_scope(
+                "set_fan",
+                {"state": "on"},
+                reason="Mitigate indoor heat based strictly on indoor temperature, independent of local door state.",
+            ),
+            ["mode", "smoke"],
+        )
+        # Explicit scope cannot shrink below safety floor (fan requires mode+smoke)
+        self.assertEqual(
+            infer_state_scope("set_fan", {"state": "on"}, explicit_scope=["mode"]),
+            ["mode", "smoke"],
+        )
+        # Door/mode actions always depend on all three fields
+        self.assertEqual(
+            infer_state_scope("set_door", {"state": "locked"}),
+            ["door", "mode", "smoke"],
+        )
+
+    def test_with_binding_preserves_scoped_fields_without_changing_payload_hash(self):
+        h_plain, _ = compute_payload_hash(ROOM, "set_fan", {"state": "on"})
+        fields = {"mode": "SAVING@t1", "door": "LOCKED@t1", "smoke": "NORMAL@t1"}
+        params = with_binding(
+            ROOM,
+            "set_fan",
+            {"state": "on"},
+            "SAVING",
+            "sv1:abc",
+            expected_state_fields=fields,
+            expected_state_scope=["mode", "smoke"],
+        )
+        b = get_binding(params)
+        self.assertEqual(b["payload_hash"], h_plain)
+        self.assertEqual(b["expected_state_fields"], fields)
+        self.assertEqual(b["expected_state_scope"], ["mode", "smoke"])
+        self.assertTrue(verify_binding(ROOM, "set_fan", params)[0])
 
 
 if __name__ == "__main__":

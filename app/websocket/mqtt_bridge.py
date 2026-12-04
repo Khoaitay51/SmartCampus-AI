@@ -416,14 +416,28 @@ async def _run_agent_task(
         )
 
         # --- HITL Consent-Integrity + physical-TOCTOU binding ---
-        from app.campus.binding import compute_payload_hash, with_binding
+        from app.campus.binding import compute_payload_hash, infer_state_scope, with_binding
         from app.campus.hitl import fetch_edge_state_snapshot
 
         snapshot = await fetch_edge_state_snapshot(room_uuid)
         ctx_mode = getattr(getattr(context, "room_mode", None), "value", None)
         bound_mode = (snapshot or {}).get("mode") or ctx_mode
         bound_version = (snapshot or {}).get("state_version")
-        stored_params = with_binding(str(room_uuid), tool_name, rec_params, bound_mode, bound_version)
+        bound_fields = (snapshot or {}).get("state_fields")
+        bound_scope = infer_state_scope(
+            tool_name,
+            rec_params,
+            reason=response.recommendation.reason,
+        )
+        stored_params = with_binding(
+            str(room_uuid),
+            tool_name,
+            rec_params,
+            bound_mode,
+            bound_version,
+            expected_state_fields=bound_fields,
+            expected_state_scope=bound_scope,
+        )
         payload_hash, canonical = compute_payload_hash(str(room_uuid), tool_name, rec_params)
 
         rec_obj = AIRecommendation(
@@ -513,6 +527,8 @@ async def _run_agent_task(
                 is_auto=True,
                 expected_mode=bound_mode,
                 expected_state_version=bound_version,
+                expected_state_fields=bound_fields,
+                expected_state_scope=bound_scope,
             )
 
 

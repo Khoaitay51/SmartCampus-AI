@@ -13,11 +13,53 @@ Binding được lưu trong ``tool_params["_binding"]`` để không cần migra
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 import hashlib
 import json
+import re
 from typing import Any
 
 BINDING_KEY = "_binding"
+VALID_STATE_FIELDS: frozenset[str] = frozenset({"mode", "door", "smoke"})
+COMMAND_STATE_DEPENDENCIES: dict[str, frozenset[str]] = {
+    "mode": frozenset({"mode", "door", "smoke"}),
+    "door": frozenset({"mode", "door", "smoke"}),
+    "fan": frozenset({"mode", "smoke"}),
+    "buzzer": frozenset({"mode", "smoke"}),
+    "light": frozenset({"mode"}),
+}
+_DOOR_INDEPENDENCE_RE = re.compile(
+    r"(?:independent\s+of|regardless\s+of|without\s+regard\s+to|không\s+phụ\s+thuộc(?:\s+vào)?)\b[^.?!;\n]{0,40}\bdoor\b",
+    re.IGNORECASE,
+)
+_DOOR_TERM_RE = re.compile(r"\bdoor\b", re.IGNORECASE)
+
+
+def infer_state_scope(
+    tool_name: str,
+    tool_params: dict[str, Any] | None,
+    *,
+    reason: str | None = None,
+    explicit_scope: Iterable[str] | None = None,
+) -> list[str]:
+    """Suy luận tập trường trạng thái mà hành động phụ thuộc (monotonic floor + mở rộng theo ngữ cảnh)."""
+    from app.campus.command_translation import translate_recommendation_to_command
+
+    params = strip_binding(tool_params)
+    command = translate_recommendation_to_command(tool_name, params)
+    ctype = command[0] if command else None
+    scope: set[str] = set(COMMAND_STATE_DEPENDENCIES.get(ctype or "", VALID_STATE_FIELDS))
+
+    raw_scope = explicit_scope if explicit_scope is not None else params.get("state_scope")
+    if raw_scope:
+        for item in raw_scope:
+            field = str(item or "").lower().strip()
+            if field in VALID_STATE_FIELDS:
+                scope.add(field)
+    elif reason and _DOOR_TERM_RE.search(reason) and not _DOOR_INDEPENDENCE_RE.search(reason):
+        scope.add("door")
+
+    return sorted(scope)
 
 
 def strip_binding(tool_params: dict[str, Any] | None) -> dict[str, Any]:
@@ -67,13 +109,21 @@ def build_binding(
     tool_params: dict[str, Any] | None,
     expected_mode: str | None,
     expected_state_version: str | None,
+    *,
+    expected_state_fields: dict[str, Any] | None = None,
+    expected_state_scope: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     digest, _ = compute_payload_hash(room_id, tool_name, tool_params)
-    return {
+    binding: dict[str, Any] = {
         "payload_hash": digest,
         "expected_mode": (expected_mode or None),
         "expected_state_version": expected_state_version,
     }
+    if expected_state_fields is not None:
+        binding["expected_state_fields"] = dict(expected_state_fields)
+    if expected_state_scope is not None:
+        binding["expected_state_scope"] = [str(f) for f in expected_state_scope]
+    return binding
 
 
 def with_binding(
@@ -82,11 +132,20 @@ def with_binding(
     tool_params: dict[str, Any] | None,
     expected_mode: str | None,
     expected_state_version: str | None,
+    *,
+    expected_state_fields: dict[str, Any] | None = None,
+    expected_state_scope: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     """tool_params + ``_binding`` để lưu DB."""
     params = strip_binding(tool_params)
     params[BINDING_KEY] = build_binding(
-        room_id, tool_name, params, expected_mode, expected_state_version
+        room_id,
+        tool_name,
+        params,
+        expected_mode,
+        expected_state_version,
+        expected_state_fields=expected_state_fields,
+        expected_state_scope=expected_state_scope,
     )
     return params
 
