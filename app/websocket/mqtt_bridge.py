@@ -428,6 +428,7 @@ async def _run_agent_task(
             tool_name,
             rec_params,
             reason=response.recommendation.reason,
+            explicit_scope=response.recommendation.state_dependencies,
         )
         stored_params = with_binding(
             str(room_uuid),
@@ -478,6 +479,7 @@ async def _run_agent_task(
             "payload_hash": payload_hash,
             "canonical_payload": canonical,
             "expected_mode": bound_mode,
+            "state_dependencies": bound_scope,
             "edge_rest_endpoint": f"{settings.BACKEND_BASE_URL.rstrip('/')}/commands/room/execute" if settings.BACKEND_BASE_URL.rstrip('/').endswith("/api") else f"{settings.BACKEND_BASE_URL.rstrip('/')}/api/commands/room/execute",
         }
 

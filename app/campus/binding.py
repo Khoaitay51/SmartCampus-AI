@@ -21,6 +21,14 @@ from typing import Any
 
 BINDING_KEY = "_binding"
 VALID_STATE_FIELDS: frozenset[str] = frozenset({"mode", "door", "smoke"})
+_STATE_FIELD_ALIASES: dict[str, str] = {
+    "mode": "mode",
+    "room_mode": "mode",
+    "door": "door",
+    "door_state": "door",
+    "smoke": "smoke",
+    "smoke_state": "smoke",
+}
 COMMAND_STATE_DEPENDENCIES: dict[str, frozenset[str]] = {
     "mode": frozenset({"mode", "door", "smoke"}),
     "door": frozenset({"mode", "door", "smoke"}),
@@ -29,10 +37,10 @@ COMMAND_STATE_DEPENDENCIES: dict[str, frozenset[str]] = {
     "light": frozenset({"mode"}),
 }
 _DOOR_INDEPENDENCE_RE = re.compile(
-    r"(?:independent\s+of|regardless\s+of|without\s+regard\s+to|không\s+phụ\s+thuộc(?:\s+vào)?)\b[^.?!;\n]{0,40}\bdoor\b",
+    r"(?:independent\s+of|regardless\s+of|without\s+regard\s+to|không\s+phụ\s+thuộc(?:\s+vào)?)\b[^.?!;\n]{0,40}\b(?:door|cửa)\b",
     re.IGNORECASE,
 )
-_DOOR_TERM_RE = re.compile(r"\bdoor\b", re.IGNORECASE)
+_DOOR_TERM_RE = re.compile(r"(?:\bdoor\b|\bcửa\b)", re.IGNORECASE)
 
 
 def infer_state_scope(
@@ -42,7 +50,7 @@ def infer_state_scope(
     reason: str | None = None,
     explicit_scope: Iterable[str] | None = None,
 ) -> list[str]:
-    """Suy luận tập trường trạng thái mà hành động phụ thuộc (monotonic floor + mở rộng theo ngữ cảnh)."""
+    """Suy luận tập trường trạng thái mà hành động phụ thuộc (monotonic floor + schema/ngữ cảnh)."""
     from app.campus.command_translation import translate_recommendation_to_command
 
     params = strip_binding(tool_params)
@@ -51,9 +59,9 @@ def infer_state_scope(
     scope: set[str] = set(COMMAND_STATE_DEPENDENCIES.get(ctype or "", VALID_STATE_FIELDS))
 
     raw_scope = explicit_scope if explicit_scope is not None else params.get("state_scope")
-    if raw_scope:
+    if raw_scope is not None:
         for item in raw_scope:
-            field = str(item or "").lower().strip()
+            field = _STATE_FIELD_ALIASES.get(str(item or "").lower().strip())
             if field in VALID_STATE_FIELDS:
                 scope.add(field)
     elif reason and _DOOR_TERM_RE.search(reason) and not _DOOR_INDEPENDENCE_RE.search(reason):

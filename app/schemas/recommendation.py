@@ -27,6 +27,15 @@ ALLOWED_ACTION_TOOLS = _AllowedActionToolsSet({
     "set_led", "led_strip_control", "light_control",
 })
 
+_STATE_DEP_ALIASES: dict[str, str] = {
+    "mode": "mode",
+    "room_mode": "mode",
+    "door": "door",
+    "door_state": "door",
+    "smoke": "smoke",
+    "smoke_state": "smoke",
+}
+
 Urgency = Literal["low", "medium", "high"]
 
 
@@ -36,6 +45,7 @@ class ToolRecommendation(BaseModel):
     reason: str
     confidence: float = Field(ge=0.0, le=1.0)
     urgency: Urgency = "medium"
+    state_dependencies: list[str] | None = None
 
     @field_validator("tool_name")
     @classmethod
@@ -43,6 +53,19 @@ class ToolRecommendation(BaseModel):
         if v not in ALLOWED_ACTION_TOOLS:
             raise ValueError(f"tool_name '{v}' không nằm trong whitelist {ALLOWED_ACTION_TOOLS}")
         return v
+
+    @field_validator("state_dependencies", mode="before")
+    @classmethod
+    def normalize_state_dependencies(cls, v: Any) -> list[str] | None:
+        if v is None:
+            return None
+        items = [part.strip() for part in v.split(",")] if isinstance(v, str) else list(v) if isinstance(v, (list, tuple, set)) else []
+        normalized: set[str] = set()
+        for item in items:
+            key = _STATE_DEP_ALIASES.get(str(item or "").strip().lower())
+            if key:
+                normalized.add(key)
+        return sorted(normalized)
 
 
 class ToolCallLogEntry(BaseModel):

@@ -61,11 +61,12 @@ async def create_recommendation(
 
     tool_params = payload.get("tool_params", {})
     snapshot = await fetch_edge_state_snapshot(payload.get("room_id"))
+    raw_scope = payload.get("state_scope") if payload.get("state_scope") is not None else payload.get("state_dependencies")
     state_scope = infer_state_scope(
         payload["tool_name"],
         tool_params,
         reason=payload.get("reason"),
-        explicit_scope=payload.get("state_scope"),
+        explicit_scope=raw_scope,
     )
     rec = AIRecommendation(
         event_id=payload.get("event_id"),

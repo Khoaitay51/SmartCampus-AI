@@ -1,6 +1,13 @@
 """Tests cho HITL binding (Consent Integrity) — payload hash + binding state."""
 import unittest
 
+try:
+    from app.schemas.recommendation import ToolRecommendation
+    _HAS_PYDANTIC = True
+except ImportError:
+    ToolRecommendation = None
+    _HAS_PYDANTIC = False
+
 from app.campus.binding import (
     BINDING_KEY,
     compute_payload_hash,
@@ -104,11 +111,62 @@ class BindingTests(unittest.TestCase):
             infer_state_scope("set_fan", {"state": "on"}, explicit_scope=["mode"]),
             ["mode", "smoke"],
         )
+        # Explicit structured scope overrides fallback regex even if reason mentions door
+        self.assertEqual(
+            infer_state_scope(
+                "set_fan",
+                {"state": "on"},
+                reason="Keep door closed? Actually unrelated.",
+                explicit_scope=["mode", "smoke"],
+            ),
+            ["mode", "smoke"],
+        )
+        # Empty explicit scope respects monotonic safety floor and skips regex
+        self.assertEqual(
+            infer_state_scope(
+                "set_fan",
+                {"state": "on"},
+                reason="Door mentioned in note",
+                explicit_scope=[],
+            ),
+            ["mode", "smoke"],
+        )
+        # Alias normalization + Vietnamese door fallback
+        self.assertEqual(
+            infer_state_scope("set_fan", {"state": "on"}, explicit_scope=["door_state"]),
+            ["door", "mode", "smoke"],
+        )
+        self.assertEqual(
+            infer_state_scope("set_fan", {"state": "on"}, reason="Chỉ bật khi cửa đang khóa"),
+            ["door", "mode", "smoke"],
+        )
+        self.assertEqual(
+            infer_state_scope("set_fan", {"state": "on"}, reason="Bật quạt làm mát không phụ thuộc vào cửa"),
+            ["mode", "smoke"],
+        )
         # Door/mode actions always depend on all three fields
         self.assertEqual(
             infer_state_scope("set_door", {"state": "locked"}),
             ["door", "mode", "smoke"],
         )
+
+    @unittest.skipUnless(_HAS_PYDANTIC, "pydantic not installed in system python")
+    def test_tool_recommendation_state_dependencies_schema(self):
+        rec = ToolRecommendation(
+            tool_name="set_fan",
+            tool_params={"state": "on"},
+            reason="Cool room",
+            confidence=0.8,
+            state_dependencies=["room_mode", "door_state", "unknown_sensor", "mode"],
+        )
+        self.assertEqual(rec.state_dependencies, ["door", "mode"])
+        rec_none = ToolRecommendation(
+            tool_name="set_fan",
+            tool_params={"state": "on"},
+            reason="Cool room",
+            confidence=0.8,
+        )
+        self.assertIsNone(rec_none.state_dependencies)
 
     def test_with_binding_preserves_scoped_fields_without_changing_payload_hash(self):
         h_plain, _ = compute_payload_hash(ROOM, "set_fan", {"state": "on"})

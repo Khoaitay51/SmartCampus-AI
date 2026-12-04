@@ -735,6 +735,10 @@ Lưu ý:
   tool phải nằm trong candidate list của event này (hoặc Emergency Override nếu
   operational_context đang ở trạng thái khẩn cấp). Nếu chọn khác mặc định, nêu rõ
   lý do (đúng trường hợp đặc biệt nào) trong 'analysis'.
+- Trong 'recommendation', có thể khai báo thêm trường tùy chọn
+  'state_dependencies' chọn từ ["mode", "door", "smoke"] để chỉ rõ đề xuất này
+  phụ thuộc vào những trạng thái vật lý nào (chỉ thêm "door" khi hành động thực
+  sự đòi hỏi trạng thái cửa hiện tại giữ nguyên).
 """
 
 
@@ -894,7 +898,7 @@ Action Input: {"room_id": "b1f0...", "metric": "temperature", "horizon": "15m"}
 Observation: {"count": 12, "latest": 30.4, "prediction": 30.9, "trend": "increasing"}
 Thought: Đã gọi đủ RAG bắt buộc, xác nhận nhiệt độ đang tăng và dự báo tiếp tục tăng -> sự kiện có thật. Theo Action Tool Policy của temperature_anomaly, 30.9°C chưa phải severity cao nên trigger_buzzer KHÔNG áp dụng; dùng tool mặc định set_fan.
 Action: finish
-Action Input: {"final_json": {"recommendation": {"tool_name": "set_fan", "tool_params": {"room_id": "b1f0...", "mode": "on"}, "reason": "Nhiệt độ tăng nhẹ và tiếp tục tăng theo dự báo, dùng hành động mặc định set_fan; chưa đạt severity cao nên không dùng trigger_buzzer", "confidence": 0.68, "urgency": "medium"}, "analysis": "get_telemetry: 27.0->30.4 tăng; get_predictions: dự báo 30.9, trend increasing, xác nhận sự kiện có thật. Theo Action Tool Policy, mặc định là set_fan; trigger_buzzer chỉ dùng khi severity cao nên không chọn ở đây.", "skip": false}}
+Action Input: {"final_json": {"recommendation": {"tool_name": "set_fan", "tool_params": {"room_id": "b1f0...", "mode": "on"}, "reason": "Nhiệt độ tăng nhẹ và tiếp tục tăng theo dự báo, dùng hành động mặc định set_fan; chưa đạt severity cao nên không dùng trigger_buzzer", "confidence": 0.68, "urgency": "medium", "state_dependencies": ["mode", "smoke"]}, "analysis": "get_telemetry: 27.0->30.4 tăng; get_predictions: dự báo 30.9, trend increasing, xác nhận sự kiện có thật. Theo Action Tool Policy, mặc định là set_fan; trigger_buzzer chỉ dùng khi severity cao nên không chọn ở đây.", "skip": false}}
 
 [Domain/Entity Teaching — manual_trigger: gọi Core Tool trước, nghi ngờ xung đột mode → ghi vào analysis rồi skip]
 Self-Ask: Lệnh thủ công yêu cầu set_door; cần kiểm tra lịch phòng trước — đây là Core Tool.
@@ -918,7 +922,7 @@ Action Input: {"room_id": "b1f0...", "hours": 6}
 Observation: {"decisions": [], "environment_snapshots": [{"row_count": 30}]}
 Thought: Smoke tăng liên tục 12->85 (không phải 1 điểm nhiễu), lần đầu trong 6h, chưa xác nhận cháy thật (state=suspected). Theo Action Tool Policy, đây đúng trường hợp đặc biệt "smoke tăng liên tục" nên dùng trigger_buzzer thay vì mặc định send_alert+set_led.
 Action: finish
-Action Input: {"final_json": {"recommendation": {"tool_name": "trigger_buzzer", "tool_params": {"room_id": "b1f0...", "pattern": "long"}, "reason": "Smoke tăng liên tục lần đầu, cảnh báo sớm trước khi xác nhận cháy", "confidence": 0.72, "urgency": "high"}, "analysis": "get_telemetry: smoke 12->85 liên tục; get_room_history: không có smoke event nào trong 6h. Theo Action Tool Policy, khớp trường hợp đặc biệt 'smoke tăng liên tục' nên chọn trigger_buzzer thay vì mặc định.", "skip": false}}
+Action Input: {"final_json": {"recommendation": {"tool_name": "trigger_buzzer", "tool_params": {"room_id": "b1f0...", "pattern": "long"}, "reason": "Smoke tăng liên tục lần đầu, cảnh báo sớm trước khi xác nhận cháy", "confidence": 0.72, "urgency": "high", "state_dependencies": ["mode", "smoke"]}, "analysis": "get_telemetry: smoke 12->85 liên tục; get_room_history: không có smoke event nào trong 6h. Theo Action Tool Policy, khớp trường hợp đặc biệt 'smoke tăng liên tục' nên chọn trigger_buzzer thay vì mặc định.", "skip": false}}
 
 [Empty-result Teaching — rfid_unknown: RAG rỗng KHÔNG phải bằng chứng an toàn]
 Self-Ask: Thẻ lạ này quẹt trong giờ có lớp hay ngoài giờ, và có lặp lại không?
